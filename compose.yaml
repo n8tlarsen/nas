@@ -25,7 +25,9 @@ services:
       - TS_ENABLE_HEALTH_CHECK=true # Enable healthcheck endpoint: "/healthz"
       - TS_LOCAL_ADDR_PORT=127.0.0.1:41234 # The <addr>:<port> for the healthz endpoint
       #- TS_ACCEPT_DNS=true # Uncomment when using MagicDNS
+      - TS_EXTRA_ARGS=--advertise-tags=tag:docker
       - TS_AUTH_ONCE=true
+      - TS_ROUTES=${TS_SUBNET}
     configs:
       - source: ts-serve
         target: /config/serve.json
@@ -36,6 +38,8 @@ services:
       - /dev/net/tun:/dev/net/tun # Network configuration for Tailscale to work
     cap_add:
       - net_admin # Tailscale requirement
+    networks:
+      tailnet-sub:
     #ports:
     #  - 0.0.0.0:${SERVICEPORT}:${SERVICEPORT} # Binding port ${SERVICE}PORT to the local network - may be removed if only exposure to your Tailnet is required
     # If any DNS issues arise, use your preferred DNS provider by uncommenting the config below
@@ -52,7 +56,9 @@ services:
   immich-server:
     container_name: immich_server
     image: ghcr.io/immich-app/immich-server:${IMMICH_VERSION:-release}
-    network_mode: service:tailscale # Sidecar configuration to route ${SERVICE} through Tailscale
+    networks:
+      tailnet-sub:
+        ipv4_address: ${IMMICH_SUBNET_IP}
     # extends:
     #   file: hwaccel.transcoding.yml
     #   service: cpu # set to one of [nvenc, quicksync, rkmpp, vaapi, vaapi-wsl] for accelerated transcoding
@@ -60,10 +66,8 @@ services:
       # Do not edit the next line. If you want to change the media storage location on your system, edit the value of UPLOAD_LOCATION in the .env file
       - ${UPLOAD_LOCATION}:/data
       - /etc/localtime:/etc/localtime:ro
-    env_file:
-      - .env
-    # ports:
-    #   - '2283:2283'
+    ports:
+      - '2283:2283'
     depends_on:
       redis:
         condition: service_healthy
@@ -83,10 +87,10 @@ services:
     # extends: # uncomment this section for hardware acceleration - see https://docs.immich.app/features/ml-hardware-acceleration
     #   file: hwaccel.ml.yml
     #   service: cpu # set to one of [armnn, cuda, rocm, openvino, openvino-wsl, rknn] for accelerated inference - use the `-wsl` version for WSL2 where applicable
+    networks:
+      tailnet-sub:
     volumes:
       - model-cache:/cache
-    env_file:
-      - .env
     restart: always
     healthcheck:
       disable: false
@@ -94,6 +98,8 @@ services:
   redis:
     container_name: immich_redis
     image: docker.io/valkey/valkey:9@sha256:8e8d64b405ce18f41b8e5ee20aa4687a8ed0022d1298f2ce31cdcf3a76e09411
+    networks:
+      tailnet-sub:
     healthcheck:
       test: redis-cli ping || exit 1
     restart: always
@@ -108,6 +114,8 @@ services:
       POSTGRES_INITDB_ARGS: '--data-checksums'
       # Uncomment the DB_STORAGE_TYPE: 'HDD' var if your database isn't stored on SSDs
       # DB_STORAGE_TYPE: 'HDD'
+    networks:
+      tailnet-sub:
     volumes:
       # Do not edit the next line. If you want to change the database storage location on your system, edit the value of DB_DATA_LOCATION in the .env file
       - ${DB_DATA_LOCATION}:/var/lib/postgresql/data
@@ -118,3 +126,9 @@ services:
 
 volumes:
   model-cache:
+
+networks:
+  tailnet-sub:
+    ipam:
+      config:
+        - subnet: ${TS_SUBNET}
