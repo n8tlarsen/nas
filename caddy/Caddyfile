@@ -1,0 +1,3 @@
+http://immich.cherrywood.lan {
+    reverse_proxy immich-server:2283
+}
